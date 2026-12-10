@@ -39,7 +39,53 @@
 
 #include "libcsvr_response.h"
 
-csvrErrCode_e csvrResponseGenerateHTMLContent(char **dest, csvrRequest_t * request, csvrHttpResponseCode_e code)
+static char *csvrEscapeHtml(const char *src)
+{
+    if(src == NULL)
+    {
+        return NULL;
+    }
+
+    /* count the output length */
+    size_t outLen = 0;
+    for(const char *p = src; *p != '\0'; p++)
+    {
+        switch(*p)
+        {
+            case '&':  outLen += 5; break; // &amp;
+            case '<':  outLen += 4; break; // &lt;
+            case '>':  outLen += 4; break; // &gt;
+            case '"':  outLen += 6; break; // &quot;
+            case '\'': outLen += 5; break; // &#39;
+            default:   outLen += 1; break;
+        }
+    }
+
+    char *dst = calloc(outLen + 1, sizeof(char));
+    if(dst == NULL)
+    {
+        return NULL;
+    }
+
+    /* copy and escape */
+    char *q = dst;
+    for(const char *p = src; *p != '\0'; p++)
+    {
+        switch(*p)
+        {
+            case '&':  memcpy(q, "&amp;",  5); q += 5; break;
+            case '<':  memcpy(q, "&lt;",   4); q += 4; break;
+            case '>':  memcpy(q, "&gt;",   4); q += 4; break;
+            case '"':  memcpy(q, "&quot;", 6); q += 6; break;
+            case '\'': memcpy(q, "&#39;",  5); q += 5; break;
+            default:   *q++ = *p;              break;
+        }
+    }
+    *q = '\0';
+    return dst;
+}
+
+csvrErrCode_e csvrResponseGenerateHTMLContent(char **dest, const csvrRequest_t * request, csvrHttpResponseCode_e code)
 {
     if(dest == NULL)
     {
@@ -47,7 +93,7 @@ csvrErrCode_e csvrResponseGenerateHTMLContent(char **dest, csvrRequest_t * reque
     }
 
     int retprint = -1;
-    char *typeStr[] = 
+    static const char *typeStr[] = 
     {
         [csvrTypeNotKnown ] = "",
         [csvrTypeGet      ] = "GET ",
@@ -55,51 +101,65 @@ csvrErrCode_e csvrResponseGenerateHTMLContent(char **dest, csvrRequest_t * reque
         [csvrTypePost     ] = "POST ",
         [csvrTypeHead     ] = "HEAD ",
         [csvrTypeDelete   ] = "DELETE ",
+        [csvrTypeUnknwon  ] = "",
     };
+
+    const char *method = (request->type >= 0 && request->type < csvrTypeMax) ? typeStr[request->type] : "";
 
     switch (code)
     {
-    case csvrResponseNotFound:
-        retprint = asprintf(dest,
-            "<!DOCTYPE html>\n"
-            "\t<html lang=\"en\">\n"
-            "\t<head>\n"
-            "\t\t<meta charset=\"utf-8\">\n"
-            "\t\t<title>Error</title>\n"
-            "\t</head>\n"
-            "\t<body>\n"
-            "\t\t<pre>Cannot %s%s</pre>\n"
-            "\t</body>\n"
-            "</html>\n",
-            typeStr[request->type],
-            request->path
-        );
-        break;
-    case csvrResponseInternalServerError:
-        retprint = asprintf(dest,
-            "<!DOCTYPE html>\n"
-            "<html lang=\"en\">\n"
-            "\t<head>\n"
-            "\t\t<meta charset=\"utf-8\">\n"
-            "\t\t<title>Error</title>\n"
-            "\t</head>\n"
-            "\t<body>\n"
-            "\t\t<pre>Internal Server Error</pre>\n"
-            "\t</body>\n"
-            "</html>\n"
-        );
-        break;
-    default:
-        retprint = 0;
-        break;
+        case csvrResponseNotFound: {
+            char *escapedPath = csvrEscapeHtml(request->path);
+            if(escapedPath == NULL)
+            {
+                return csvrSystemFailure;
+            }
+            retprint = asprintf(dest,
+                "<!DOCTYPE html>\n"
+                "<html lang=\"en\">\n"
+                "\t<head>\n"
+                "\t\t<meta charset=\"utf-8\">\n"
+                "\t\t<title>Error</title>\n"
+                "\t</head>\n"
+                "\t<body>\n"
+                "\t\t<pre>Cannot %s %s</pre>\n"
+                "\t</body>\n"
+                "</html>\n",
+                method,
+                escapedPath
+            );
+            CSVR_FREE(escapedPath);
+            break;
+        }
+        case csvrResponseInternalServerError: {
+            retprint = asprintf(dest,
+                "<!DOCTYPE html>\n"
+                "<html lang=\"en\">\n"
+                "\t<head>\n"
+                "\t\t<meta charset=\"utf-8\">\n"
+                "\t\t<title>Error</title>\n"
+                "\t</head>\n"
+                "\t<body>\n"
+                "\t\t<pre>Internal Server Error</pre>\n"
+                "\t</body>\n"
+                "</html>\n"
+            );
+            break;
+        }
+        default: {
+            retprint = 0;
+            break;
+        }
     }
 
     if(retprint == -1)
     {
+        *dest = NULL;
         return csvrSystemFailure;
     }
     else if(retprint == 0)
     {
+        *dest = NULL;
         return csvrNotAnError;
     }
     return csvrSuccess;
