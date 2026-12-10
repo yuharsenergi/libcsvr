@@ -940,14 +940,15 @@ csvrErrCode_e csvrSendResponse(csvrRequest_t *request, csvrResponse_t *response)
     }
 
     char dtime[64];
+    memset(dtime,0,sizeof(dtime));
     time_t now = time(NULL);
-    struct tm tm_buf;
+    struct tm tm;
     #ifdef _WIN32
-    gmtime_s(&tm_buf, &now);
+    gmtime_s(&tm, &now);
     #else
-    gmtime_r(&now, &tm_buf);
+    gmtime_r(&now, &tm);
     #endif
-    strftime(dtime, sizeof(dtime), "%a, %d %b %Y %H:%M:%S GMT", &tm_buf);
+    strftime(dtime, sizeof(dtime), "%a, %d %b %Y %H:%M:%S GMT", &tm);
 
     size_t bodyLen = (response->contentLength > 0) ? response->contentLength : strlen(response->body);
     char *additionalHeader = csvrSetUserCustomHeader(response);
@@ -997,14 +998,14 @@ csvrErrCode_e csvrSendResponseError(csvrRequest_t * request, csvrHttpResponseCod
     }
 
     csvrErrCode_e ret = csvrSuccess;
-    char dtime[100];
+    char dtime[64];
     memset(dtime,0,sizeof(dtime));
     time_t now = time(0);
     struct tm tm;
     #ifdef _WIN32
-    gmtime_s(&tm_buf, &now);
+    gmtime_s(&tm, &now);
     #else
-    gmtime_r(&now, &tm_buf);
+    gmtime_r(&now, &tm);
     #endif
     strftime(dtime, sizeof(dtime), "%a, %d %b %Y %H:%M:%S %Z", &tm);
 
