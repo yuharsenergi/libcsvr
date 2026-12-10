@@ -28,6 +28,9 @@
 #include <string.h>
 #include <signal.h>
 #include <semaphore.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
 
 #include "libcsvr.h"
 /**
@@ -40,27 +43,25 @@ static sem_t _csvrSemaphore;
  * @brief This is callback function when the libcsvr is run using asyncronous method by calling csvrServerStart
  * 
  */
-CSVR_STATIC void csvrSignalCallback()
+CSVR_STATIC void csvrSignalCallback(int signo)
 {
+    (void)signo;
     sem_post(&_csvrSemaphore);
 }
 
 int csvrSignalInit()
 {
-    struct sigaction sigintHandler;
-    struct sigaction sigtermHandler;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = csvrSignalCallback;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
 
-    /* Signal handler for SIGINT */
-    memset(&sigintHandler, 0, sizeof(sigintHandler));
-    sigintHandler.sa_sigaction = &csvrSignalCallback;
-    sigintHandler.sa_flags = SA_SIGINFO;
-    sigaction(SIGINT, &sigintHandler, NULL);
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
 
-    /* Signal handler for SIGTERM */
-    memset(&sigtermHandler, 0, sizeof(sigtermHandler));
-    sigtermHandler.sa_sigaction = &csvrSignalCallback;
-    sigtermHandler.sa_flags = SA_SIGINFO;
-    sigaction(SIGTERM, &sigtermHandler, NULL);
+    /* Ignore SIGPIPE so send() to the closed socket will not cause crash the app */
+    signal(SIGPIPE, SIG_IGN);
 
     return sem_init(&_csvrSemaphore, 0, 0);
 }
