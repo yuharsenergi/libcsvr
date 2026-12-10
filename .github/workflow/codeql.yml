@@ -7,6 +7,7 @@ on:
     branches: [ "master", "candidate*", "main", "release*" ]
   schedule:
     - cron: "00 22 * * 0"
+  workflow_dispatch:
 
 jobs:
   analyze:
